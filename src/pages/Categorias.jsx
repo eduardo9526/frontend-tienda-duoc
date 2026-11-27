@@ -1,6 +1,8 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
+
+const getId = (p) => p?.idProducto ?? p?.id;
 
 const obtenerImagenProducto = (producto) => {
   const texto = `${producto.nombre} ${producto.categoria?.nombre || ""}`.toLowerCase();
@@ -54,35 +56,42 @@ function Categorias() {
   }, []);
 
   const agregarAlCarrito = (producto) => {
+    const prodId = getId(producto);
     setCarrito((prev) => {
-      const existe = prev.find((item) => item.idProducto === producto.idProducto);
+      const existe = prev.find((item) => getId(item) === prodId);
       if (existe) {
-        if (existe.cantidad >= producto.stock) return prev;
+        if (existe.cantidad >= Number(producto.stock)) return prev;
         return prev.map((item) =>
-          item.idProducto === producto.idProducto
+          getId(item) === prodId
             ? { ...item, cantidad: item.cantidad + 1 }
             : item
         );
       }
-      return [...prev, { ...producto, cantidad: 1 }];
+      return [...prev, { ...producto, idProducto: prodId, cantidad: 1 }];
     });
   };
 
-  const cambiarCantidad = (idProducto, delta) => {
+  const cambiarCantidad = (prodId, delta) => {
     setCarrito((prev) =>
       prev
         .map((item) => {
-          if (item.idProducto !== idProducto) return item;
+          if (getId(item) !== prodId) return item;
           const nuevaCant = item.cantidad + delta;
-          if (nuevaCant > item.stock) return item;
+          if (nuevaCant > Number(item.stock)) return item;
           return { ...item, cantidad: nuevaCant };
         })
         .filter((item) => item.cantidad > 0)
     );
   };
 
-  const totalCarrito = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-  const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
+  const totalCarrito = carrito.reduce(
+    (acc, item) => acc + Number(item.precio || 0) * Number(item.cantidad || 0),
+    0
+  );
+  const totalUnidades = carrito.reduce(
+    (acc, item) => acc + Number(item.cantidad || 0),
+    0
+  );
 
   const finalizarCompra = async () => {
     const auth = JSON.parse(localStorage.getItem("blog_auth_user") || "null");
@@ -96,17 +105,19 @@ function Categorias() {
 
     try {
       const { data: boleta } = await api.post("/boletas", {
-        idUsuario: auth.idUsuario,
+        idUsuario: auth.idUsuario ?? auth.id,
         total: totalCarrito,
         detalles: carrito.map((i) => ({
-          idProducto: i.idProducto,
-          cantidad: i.cantidad,
-          precioUnitario: i.precio,
+          idProducto: getId(i),
+          cantidad: Number(i.cantidad),
+          precioUnitario: Number(i.precio),
         })),
       });
 
       setCarrito([]);
-      setMensaje(`✅ Compra realizada con éxito. Boleta #${boleta.idBoleta} generada por $${boleta.total.toLocaleString("es-CL")}`);
+      setMensaje(
+        `✅ Compra realizada con éxito. Boleta #${boleta.idBoleta ?? boleta.id} generada por $${Number(boleta.total).toLocaleString("es-CL")}`
+      );
       cargarDatos();
     } catch (err) {
       if (err.response) {
@@ -151,7 +162,7 @@ function Categorias() {
           </button>
           {categorias.map((c) => (
             <button
-              key={c.idCategoria}
+              key={c.idCategoria ?? c.id}
               className={`btn btn-sm rounded-pill px-3 ${
                 categoriaSeleccionada === c.nombre ? "btn-primary fw-semibold" : "btn-outline-secondary"
               }`}
@@ -173,7 +184,7 @@ function Categorias() {
         <div className="col-lg-8">
           <div className="row g-4">
             {productosFiltrados.map((p) => (
-              <div key={p.idProducto} className="col-md-6">
+              <div key={getId(p)} className="col-md-6">
                 <div className="card product-card h-100 shadow-sm">
                   <div className="product-img-wrapper">
                     <img
@@ -203,7 +214,7 @@ function Categorias() {
                       <div>
                         <small className="text-muted d-block">Precio</small>
                         <span className="fs-4 fw-bold text-dark">
-                          ${p.precio?.toLocaleString("es-CL")}
+                          ${Number(p.precio).toLocaleString("es-CL")}
                         </span>
                       </div>
                       <button
@@ -238,7 +249,7 @@ function Categorias() {
                 <div className="d-flex flex-column gap-3 mb-4">
                   {carrito.map((item) => (
                     <div
-                      key={item.idProducto}
+                      key={getId(item)}
                       className="d-flex align-items-center gap-3 p-2 rounded-3 bg-light"
                     >
                       <img
@@ -249,21 +260,21 @@ function Categorias() {
                       <div className="flex-grow-1">
                         <div className="fw-semibold text-capitalize small">{item.nombre}</div>
                         <div className="text-primary fw-bold small">
-                          ${(item.precio * item.cantidad).toLocaleString("es-CL")}
+                          ${(Number(item.precio) * Number(item.cantidad)).toLocaleString("es-CL")}
                         </div>
                       </div>
                       <div className="d-flex align-items-center gap-1">
                         <button
                           className="btn btn-sm btn-outline-secondary px-2 py-0"
-                          onClick={() => cambiarCantidad(item.idProducto, -1)}
+                          onClick={() => cambiarCantidad(getId(item), -1)}
                         >
                           -
                         </button>
                         <span className="px-2 fw-bold small">{item.cantidad}</span>
                         <button
                           className="btn btn-sm btn-outline-secondary px-2 py-0"
-                          onClick={() => cambiarCantidad(item.idProducto, 1)}
-                          disabled={item.cantidad >= item.stock}
+                          onClick={() => cambiarCantidad(getId(item), 1)}
+                          disabled={item.cantidad >= Number(item.stock)}
                         >
                           +
                         </button>
