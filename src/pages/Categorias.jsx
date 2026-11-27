@@ -1,7 +1,6 @@
 ﻿import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-const API_URL = "http://localhost:8080/api/v1";
+import api from "../api/axiosConfig";
 
 const obtenerImagenProducto = (producto) => {
   const texto = `${producto.nombre} ${producto.categoria?.nombre || ""}`.toLowerCase();
@@ -40,11 +39,11 @@ function Categorias() {
   const cargarDatos = async () => {
     try {
       const [resProd, resCat] = await Promise.all([
-        fetch(`${API_URL}/productos`),
-        fetch(`${API_URL}/categorias`),
+        api.get("/productos"),
+        api.get("/categorias"),
       ]);
-      if (resProd.ok) setProductos(await resProd.json());
-      if (resCat.ok) setCategorias(await resCat.json());
+      setProductos(resProd.data);
+      setCategorias(resCat.data);
     } catch (err) {
       console.error("Error cargando catálogo:", err);
     }
@@ -96,33 +95,25 @@ function Categorias() {
     }
 
     try {
-      const res = await fetch(`${API_URL}/boletas`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          idUsuario: auth.idUsuario,
-          total: totalCarrito,
-          detalles: carrito.map((i) => ({
-            idProducto: i.idProducto,
-            cantidad: i.cantidad,
-            precioUnitario: i.precio,
-          })),
-        }),
+      const { data: boleta } = await api.post("/boletas", {
+        idUsuario: auth.idUsuario,
+        total: totalCarrito,
+        detalles: carrito.map((i) => ({
+          idProducto: i.idProducto,
+          cantidad: i.cantidad,
+          precioUnitario: i.precio,
+        })),
       });
 
-      if (res.ok) {
-        const boleta = await res.json();
-        setCarrito([]);
-        setMensaje(`✅ Compra realizada con éxito. Boleta #${boleta.idBoleta} generada por $${boleta.total.toLocaleString("es-CL")}`);
-        cargarDatos();
-      } else {
-        setMensaje(`❌ Error al procesar la compra (Código ${res.status}). Verifica que tu sesión de cliente siga activa.`);
-      }
+      setCarrito([]);
+      setMensaje(`✅ Compra realizada con éxito. Boleta #${boleta.idBoleta} generada por $${boleta.total.toLocaleString("es-CL")}`);
+      cargarDatos();
     } catch (err) {
-      setMensaje("❌ No se pudo conectar con el servidor backend (puerto 8080).");
+      if (err.response) {
+        setMensaje(`❌ Error al procesar la compra (Código ${err.response.status}).`);
+      } else {
+        setMensaje("❌ No se pudo conectar con el servidor backend (puerto 8080).");
+      }
     }
   };
 

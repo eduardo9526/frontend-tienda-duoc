@@ -1,6 +1,7 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginUser } from "../utils/localStorage";
+import api from "../api/axiosConfig";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -13,18 +14,8 @@ function Login() {
     setError("");
 
     try {
-      const response = await fetch("http://localhost:8080/api/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+      const { data } = await api.post("/auth/login", { email, password });
 
-      if (!response.ok) {
-        setError("Usuario o contraseña incorrectos");
-        return;
-      }
-
-      const data = await response.json();
       loginUser({
         usuario: data.nombre,
         email: data.email,
@@ -42,7 +33,11 @@ function Login() {
         navigate("/");
       }
     } catch (err) {
-      setError("No se pudo conectar con el servidor backend (puerto 8080)");
+      if (err.response) {
+        setError("Usuario o contraseña incorrectos");
+      } else {
+        setError("No se pudo conectar con el servidor backend (puerto 8080)");
+      }
     }
   };
 
