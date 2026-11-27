@@ -82,6 +82,9 @@ function Categorias() {
     );
   };
 
+  const totalCarrito = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
+  const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
+
   const finalizarCompra = async () => {
     const auth = JSON.parse(localStorage.getItem("blog_auth_user") || "null");
     const token = localStorage.getItem("token");
@@ -92,29 +95,34 @@ function Categorias() {
       return;
     }
 
-    const res = await fetch(`${API_URL}/boletas`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        idUsuario: auth.idUsuario,
-        items: carrito.map((i) => ({
-          idProducto: i.idProducto,
-          cantidad: i.cantidad,
-        })),
-      }),
-    });
+    try {
+      const res = await fetch(`${API_URL}/boletas`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          idUsuario: auth.idUsuario,
+          total: totalCarrito,
+          detalles: carrito.map((i) => ({
+            idProducto: i.idProducto,
+            cantidad: i.cantidad,
+            precioUnitario: i.precio,
+          })),
+        }),
+      });
 
-    if (res.ok) {
-      const boleta = await res.json();
-      setCarrito([]);
-      setMensaje(`Compra realizada con éxito. Boleta #${boleta.idBoleta} generada por $${boleta.total.toLocaleString("es-CL")}`);
-      cargarDatos();
-    } else {
-      const err = await res.json();
-      setMensaje(err.error || "No tienes permisos o hubo un error al procesar la compra");
+      if (res.ok) {
+        const boleta = await res.json();
+        setCarrito([]);
+        setMensaje(`✅ Compra realizada con éxito. Boleta #${boleta.idBoleta} generada por $${boleta.total.toLocaleString("es-CL")}`);
+        cargarDatos();
+      } else {
+        setMensaje(`❌ Error al procesar la compra (Código ${res.status}). Verifica que tu sesión de cliente siga activa.`);
+      }
+    } catch (err) {
+      setMensaje("❌ No se pudo conectar con el servidor backend (puerto 8080).");
     }
   };
 
@@ -123,12 +131,8 @@ function Categorias() {
       ? productos
       : productos.filter((p) => p.categoria?.nombre === categoriaSeleccionada);
 
-  const totalCarrito = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-  const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
-
   return (
     <div className="container mt-4 mb-5">
-      {/* Banner superior */}
       <div className="hero-banner p-4 p-md-5 mb-4 shadow-sm d-flex flex-column flex-md-row justify-content-between align-items-md-center">
         <div>
           <span className="badge bg-info text-dark mb-2">Envío Rápido & Stock en Tiempo Real</span>
@@ -143,7 +147,6 @@ function Categorias() {
         </div>
       </div>
 
-      {/* Filtros por categoría */}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <h4 className="fw-bold mb-0">Explorar Catálogo</h4>
         <div className="d-flex flex-wrap gap-2">
@@ -170,11 +173,12 @@ function Categorias() {
       </div>
 
       {mensaje && (
-        <div className="alert alert-success shadow-sm rounded-3 fw-semibold">{mensaje}</div>
+        <div className={`alert ${mensaje.startsWith("✅") ? "alert-success" : "alert-danger"} shadow-sm rounded-3 fw-semibold`}>
+          {mensaje}
+        </div>
       )}
 
       <div className="row g-4">
-        {/* Grilla de Productos */}
         <div className="col-lg-8">
           <div className="row g-4">
             {productosFiltrados.map((p) => (
@@ -226,7 +230,6 @@ function Categorias() {
           </div>
         </div>
 
-        {/* Panel del Carrito */}
         <div className="col-lg-4">
           <div className="card cart-card p-4 shadow-sm sticky-top" style={{ top: "20px" }}>
             <div className="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
