@@ -1,120 +1,299 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { obtenerNoticias, guardarNoticias } from "../utils/localStorage";
+﻿import { useState, useEffect } from "react";
+
+const API_URL = "http://localhost:8080/api/v1";
+
+const obtenerImagenProducto = (producto) => {
+  const texto = `${producto.nombre} ${producto.categoria?.nombre || ""}`.toLowerCase();
+  if (texto.includes("camara") || texto.includes("cámara") || texto.includes("webcam")) {
+    return "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=200&q=80";
+  }
+  if (texto.includes("teclado") || texto.includes("keyboard")) {
+    return "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=200&q=80";
+  }
+  if (texto.includes("mouse") || texto.includes("raton")) {
+    return "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=200&q=80";
+  }
+  if (texto.includes("hardware")) {
+    return "https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=200&q=80";
+  }
+  return "https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=200&q=80";
+};
 
 function DashboardAdmin() {
-  const [noticias, setNoticias] = useState(obtenerNoticias());
-  const [mensajes, setMensajes] = useState([]);
+  const [productos, setProductos] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+  const [boletas, setBoletas] = useState([]);
+  const [nombre, setNombre] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [precio, setPrecio] = useState("");
+  const [stock, setStock] = useState("");
+  const [idCategoria, setIdCategoria] = useState("");
+  const [mensaje, setMensaje] = useState("");
 
-  useEffect(() => {
-    const guardados = JSON.parse(localStorage.getItem("mensajes_contacto")) || [];
-    setMensajes(guardados);
-  }, []);
+  const token = localStorage.getItem("token");
+  const rol = sessionStorage.getItem("rol") || "ADMIN";
 
-  const handleEliminarNoticia = (id) => {
-    if (window.confirm("¿Seguro que deseas eliminar este artículo?")) {
-      const actualizadas = noticias.filter((n) => n.id !== id);
-      guardarNoticias(actualizadas);
-      setNoticias(actualizadas);
+  const cargarDatos = async () => {
+    try {
+      const [resProd, resCat] = await Promise.all([
+        fetch(`${API_URL}/productos`),
+        fetch(`${API_URL}/categorias`),
+      ]);
+      if (resProd.ok) setProductos(await resProd.json());
+      if (resCat.ok) {
+        const cats = await resCat.json();
+        setCategorias(cats);
+        if (cats.length > 0 && !idCategoria) setIdCategoria(cats[0].idCategoria);
+      }
+
+      if (token) {
+        const resBol = await fetch(`${API_URL}/boletas`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (resBol.ok) setBoletas(await resBol.json());
+      }
+    } catch (err) {
+      console.error("Error cargando datos del backend:", err);
     }
   };
 
-  const handleEliminarMensaje = (id) => {
-    if (window.confirm("¿Seguro que deseas eliminar este mensaje?")) {
-      const actualizados = mensajes.filter((m) => m.id !== id);
-      localStorage.setItem("mensajes_contacto", JSON.stringify(actualizados));
-      setMensajes(actualizados);
+  useEffect(() => {
+    cargarDatos();
+  }, []);
+
+  const handleCrearProducto = async (e) => {
+    e.preventDefault();
+    setMensaje("");
+    try {
+      const res = await fetch(`${API_URL}/productos`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          nombre,
+          descripcion,
+          precio: parseFloat(precio),
+          stock: parseInt(stock, 10),
+          categoria: { idCategoria: parseInt(idCategoria, 10) },
+        }),
+      });
+
+      if (!res.ok) {
+        setMensaje("Error al crear producto (verifica rol ADMIN y token JWT)");
+        return;
+      }
+
+      setNombre("");
+      setDescripcion("");
+      setPrecio("");
+      setStock("");
+      setMensaje("Producto creado en base de datos H2");
+      cargarDatos();
+    } catch (err) {
+      setMensaje("Error de conexión con el servidor");
+    }
+  };
+
+  const handleEliminarProducto = async (id) => {
+    if (!window.confirm("¿Seguro que deseas eliminar este producto?")) return;
+    const res = await fetch(`${API_URL}/productos/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      cargarDatos();
+    } else {
+      alert("No tienes permisos para eliminar productos");
     }
   };
 
   return (
     <div className="container mt-4 mb-5">
-      <h2 className="mb-4">⚙️ Panel de Administración</h2>
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <h2 className="fw-bold">Panel de Gestión Tienda ({rol})</h2>
+      </div>
 
       {/* Tarjetas de Resumen */}
-      <div className="row mb-4">
-        <div className="col-md-4 mb-2">
-          <div className="card bg-primary text-white p-3 shadow-sm">
-            <h3>{noticias.length}</h3>
-            <p className="mb-0">Artículos Publicados</p>
+      <div className="row g-3 mb-4">
+        <div className="col-md-4">
+          <div className="card border-0 rounded-4 bg-primary text-white p-4 shadow-sm">
+            <h2 className="fw-bold mb-0">{productos.length}</h2>
+            <p className="mb-0 opacity-75">Productos en Catálogo</p>
           </div>
         </div>
-        <div className="col-md-4 mb-2">
-          <div className="card bg-success text-white p-3 shadow-sm">
-            <h3>{[...new Set(noticias.map((n) => n.categoria || "General"))].length}</h3>
-            <p className="mb-0">Categorías Activas</p>
+        <div className="col-md-4">
+          <div className="card border-0 rounded-4 bg-success text-white p-4 shadow-sm">
+            <h2 className="fw-bold mb-0">{categorias.length}</h2>
+            <p className="mb-0 opacity-75">Categorías Activas</p>
           </div>
         </div>
-        <div className="col-md-4 mb-2">
-          <div className="card bg-warning text-dark p-3 shadow-sm">
-            <h3>{mensajes.length}</h3>
-            <p className="mb-0">Mensajes de Contacto</p>
+        <div className="col-md-4">
+          <div className="card border-0 rounded-4 bg-warning text-dark p-4 shadow-sm">
+            <h2 className="fw-bold mb-0">{boletas.length}</h2>
+            <p className="mb-0 opacity-75">Boletas Emitidas</p>
           </div>
         </div>
       </div>
 
-      {/* Gestión de Noticias */}
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h4>Gestión de Noticias</h4>
-        <Link to="/crear-noticia" className="btn btn-success">+ Nueva Noticia</Link>
-      </div>
+      {/* Formulario Nuevo Producto (Solo ADMIN) */}
+      {rol === "ADMIN" && (
+        <div className="card border-0 rounded-4 p-4 mb-4 shadow-sm">
+          <h5 className="fw-bold mb-3">Agregar Nuevo Producto</h5>
+          {mensaje && <div className="alert alert-info py-2">{mensaje}</div>}
+          <form onSubmit={handleCrearProducto} className="row g-3">
+            <div className="col-md-3">
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Nombre producto"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-md-3">
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Descripción"
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-md-2">
+              <input
+                type="number"
+                className="form-control"
+                placeholder="Precio"
+                value={precio}
+                onChange={(e) => setPrecio(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-md-2">
+              <input
+                type="number"
+                className="form-control"
+                placeholder="Stock"
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-md-2">
+              <select
+                className="form-select"
+                value={idCategoria}
+                onChange={(e) => setIdCategoria(e.target.value)}
+              >
+                {categorias.map((c) => (
+                  <option key={c.idCategoria} value={c.idCategoria}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12">
+              <button type="submit" className="btn btn-success rounded-pill px-4 fw-semibold">
+                + Guardar Producto en BD
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
-      <div className="table-responsive mb-5">
-        <table className="table table-striped table-hover align-middle">
-          <thead className="table-dark">
-            <tr>
-              <th>ID</th>
-              <th>Título</th>
-              <th>Categoría</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {noticias.map((n) => (
-              <tr key={n.id}>
-                <td>{n.id}</td>
-                <td>{n.titulo}</td>
-                <td>
-                  <span className="badge bg-info text-dark">{n.categoria || "General"}</span>
-                </td>
-                <td>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    onClick={() => handleEliminarNoticia(n.id)}
-                  >
-                    Eliminar
-                  </button>
-                </td>
+      {/* Tabla de Productos */}
+      <div className="card border-0 rounded-4 p-4 mb-5 shadow-sm">
+        <h4 className="fw-bold mb-3">Catálogo de Productos (H2)</h4>
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0">
+            <thead className="table-dark">
+              <tr>
+                <th>ID</th>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th>Precio</th>
+                <th>Stock</th>
+                {rol === "ADMIN" && <th>Acciones</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {productos.map((p) => (
+                <tr key={p.idProducto}>
+                  <td>{p.idProducto}</td>
+                  <td>
+                    <div className="d-flex align-items-center gap-3">
+                      <img
+                        src={obtenerImagenProducto(p)}
+                        alt={p.nombre}
+                        style={{ width: "44px", height: "44px", objectFit: "cover", borderRadius: "8px" }}
+                      />
+                      <div>
+                        <div className="fw-bold text-capitalize">{p.nombre}</div>
+                        <small className="text-muted">{p.descripcion}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="badge bg-info text-dark">
+                      {p.categoria?.nombre || "Sin categoría"}
+                    </span>
+                  </td>
+                  <td className="fw-semibold">${p.precio?.toLocaleString("es-CL")}</td>
+                  <td>{p.stock}</td>
+                  {rol === "ADMIN" && (
+                    <td>
+                      <button
+                        className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                        onClick={() => handleEliminarProducto(p.idProducto)}
+                      >
+                        Eliminar
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Gestión de Mensajes de Contacto */}
-      <div className="mt-4">
-        <h4 className="mb-3">📬 Mensajes de Contacto Recibidos ({mensajes.length})</h4>
-        {mensajes.length === 0 ? (
-          <div className="alert alert-secondary">No hay mensajes de contacto recibidos aún.</div>
-        ) : (
-          <div className="list-group">
-            {mensajes.map((m) => (
-              <div key={m.id} className="list-group-item d-flex justify-content-between align-items-start p-3 mb-2 shadow-sm rounded">
-                <div>
-                  <h6 className="mb-1">{m.nombre} <span className="text-muted fw-normal">({m.correo})</span></h6>
-                  <p className="mb-1">{m.mensaje}</p>
-                  <small className="text-muted">Fecha: {m.fecha}</small>
-                </div>
-                <button
-                  className="btn btn-sm btn-outline-danger ms-2"
-                  onClick={() => handleEliminarMensaje(m.id)}
-                >
-                  Eliminar
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+      {/* Tabla de Boletas */}
+      <div className="card border-0 rounded-4 p-4 shadow-sm">
+        <h4 className="fw-bold mb-3">Boletas Registradas</h4>
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0">
+            <thead className="table-secondary">
+              <tr>
+                <th>N° Boleta</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {boletas.length === 0 ? (
+                <tr>
+                  <td colSpan="4" className="text-center text-muted py-3">
+                    Aún no hay boletas emitidas
+                  </td>
+                </tr>
+              ) : (
+                boletas.map((b) => (
+                  <tr key={b.idBoleta}>
+                    <td className="fw-bold">#{b.idBoleta}</td>
+                    <td>{b.fecha}</td>
+                    <td>{b.usuario?.nombre || b.usuario?.email}</td>
+                    <td className="fw-bold text-success">${b.total?.toLocaleString("es-CL")}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
